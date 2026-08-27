@@ -1,0 +1,1 @@
+{"default-capability":{"identifier":"default-capability","description":"Default capability for Trackly desktop windows.","local":true,"windows":["main","timer","report"],"permissions":["core:default","core:window:allow-start-dragging"]}}
