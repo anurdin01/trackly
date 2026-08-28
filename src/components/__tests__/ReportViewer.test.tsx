@@ -25,6 +25,30 @@ const previewsForAugust10 = [
         dataUrl: 'data:image/jpeg;base64,BBBB',
       },
     ],
+    uploaded: false,
+  },
+];
+
+const previewsForAugust12Uploaded = [
+  {
+    sessionId: 'session-002',
+    status: 'stopped',
+    manifestJson: JSON.stringify({
+      session_id: 'session-002',
+      started_at: '2026-08-12T12:00:00Z',
+      ended_at: '2026-08-12T20:00:00Z',
+      recording_seconds: 28800,
+      paused_seconds: 0,
+    }),
+    screenshots: [
+      {
+        file: 'screenshots/capture-0003.jpg',
+        capturedAt: '2026-08-12T12:05:00Z',
+        dataUrl: 'data:image/jpeg;base64,CCCC',
+      },
+    ],
+    uploaded: true,
+    remotePath: 'reports/emp-local/2026-08-12/tracking.zip.age',
   },
 ];
 
@@ -54,6 +78,29 @@ describe('ReportViewer', () => {
     expect(dayButton.className).toContain('calendar-day-has-data');
     const emptyDayButton = screen.getByRole('button', { name: '11' });
     expect(emptyDayButton.className).not.toContain('calendar-day-has-data');
+  });
+
+  it('marks an uploaded day distinctly from a has-data-but-not-uploaded day', () => {
+    render(<ReportViewer previews={[...previewsForAugust10, ...previewsForAugust12Uploaded]} />);
+
+    const notUploadedDay = screen.getByRole('button', { name: '10' });
+    expect(notUploadedDay.className).toContain('calendar-day-has-data');
+    expect(notUploadedDay.className).not.toContain('calendar-day-uploaded');
+
+    const uploadedDay = screen.getByRole('button', { name: '12' });
+    expect(uploadedDay.className).toContain('calendar-day-has-data');
+    expect(uploadedDay.className).toContain('calendar-day-uploaded');
+  });
+
+  it('shows an Uploaded badge on the detail page only for an uploaded day', () => {
+    render(<ReportViewer previews={[...previewsForAugust10, ...previewsForAugust12Uploaded]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '10' }));
+    expect(screen.queryByText('Uploaded')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to calendar' }));
+    fireEvent.click(screen.getByRole('button', { name: '12' }));
+    expect(screen.getByText('Uploaded')).toBeInTheDocument();
   });
 
   it('clicking a date navigates directly to its screenshot report page', () => {

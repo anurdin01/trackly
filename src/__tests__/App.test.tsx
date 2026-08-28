@@ -110,6 +110,46 @@ describe('App', () => {
     });
 
     expect(screen.getByText('Upload anytime')).toBeInTheDocument();
+    // Success marker: button switches to "Uploaded" and a confirmation shows.
+    expect(screen.getByRole('button', { name: 'Uploaded' })).toBeInTheDocument();
+    expect(screen.getByText('Uploaded successfully.')).toBeInTheDocument();
+
+    // It's transient - clears after a few seconds so it doesn't linger forever.
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+    expect(screen.getByRole('button', { name: 'Upload Report' })).toBeInTheDocument();
+    expect(screen.queryByText('Uploaded successfully.')).not.toBeInTheDocument();
+  });
+
+  it('stops the timer and capturing, resetting to Ready with no lingering Stop button', async () => {
+    render(<App mode="timer" />);
+
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(screen.getByText('00:00:05')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    });
+
+    expect(screen.getByText('Ready')).toBeInTheDocument();
+    expect(screen.getByText('00:00:00')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+
+    // The elapsed-time interval must have actually stopped, not just been
+    // masked by the reset - advancing time further should not resume it.
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(screen.getByText('00:00:00')).toBeInTheDocument();
   });
 
   it('renders report window mode as a calendar without the timer controls section', async () => {

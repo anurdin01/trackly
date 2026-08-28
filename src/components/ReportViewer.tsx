@@ -33,6 +33,14 @@ function IconClose() {
   );
 }
 
+function IconCheck() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const dateKey = (year: number, month: number, day: number) =>
   `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
@@ -59,6 +67,12 @@ type CalendarCell = {
   key: string;
   day: number;
   hasData: boolean;
+  uploaded: boolean;
+};
+
+type DayEntry = {
+  shots: ScreenshotPreview[];
+  uploaded: boolean;
 };
 
 export function ReportViewer({ previews }: ReportViewerProps) {
@@ -70,19 +84,22 @@ export function ReportViewer({ previews }: ReportViewerProps) {
   const [lightboxShot, setLightboxShot] = useState<ScreenshotPreview | null>(null);
 
   const dayMap = useMemo(() => {
-    const map = new Map<string, ScreenshotPreview[]>();
+    const map = new Map<string, DayEntry>();
     for (const preview of previews) {
       const summary = parseExportManifestSummary(preview.manifestJson);
       const key = localDateKeyFromIso(summary.startedAt);
       if (!key) {
         continue;
       }
-      const bucket = map.get(key) ?? [];
-      bucket.push(...preview.screenshots);
-      map.set(key, bucket);
+      const entry = map.get(key) ?? { shots: [], uploaded: false };
+      entry.shots.push(...preview.screenshots);
+      // A day can have more than one session (multiple Stop/Start cycles);
+      // treat it as "uploaded" once any of them has reached S3.
+      entry.uploaded = entry.uploaded || preview.uploaded;
+      map.set(key, entry);
     }
-    for (const bucket of map.values()) {
-      bucket.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+    for (const entry of map.values()) {
+      entry.shots.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
     }
     return map;
   }, [previews]);
@@ -97,7 +114,8 @@ export function ReportViewer({ previews }: ReportViewerProps) {
   }
   for (let day = 1; day <= daysInMonth; day += 1) {
     const key = dateKey(viewYear, viewMonth, day);
-    cells.push({ key, day, hasData: dayMap.has(key) });
+    const entry = dayMap.get(key);
+    cells.push({ key, day, hasData: Boolean(entry), uploaded: entry?.uploaded ?? false });
   }
   while (cells.length % 7 !== 0) {
     cells.push(null);
@@ -115,7 +133,9 @@ export function ReportViewer({ previews }: ReportViewerProps) {
     setViewMonth(next.getMonth());
   };
 
-  const viewingShots = viewingDate ? dayMap.get(viewingDate) ?? [] : [];
+  const viewingEntry = viewingDate ? dayMap.get(viewingDate) : undefined;
+  const viewingShots = viewingEntry?.shots ?? [];
+  const viewingUploaded = viewingEntry?.uploaded ?? false;
 
   useEffect(() => {
     if (!lightboxShot) {
@@ -150,6 +170,11 @@ export function ReportViewer({ previews }: ReportViewerProps) {
             {viewingShots.length > 0 ? (
               <span className="calendar-selected-count">
                 {viewingShots.length} screenshot{viewingShots.length === 1 ? '' : 's'}
+              </span>
+            ) : null}
+            {viewingUploaded ? (
+              <span className="calendar-uploaded-badge">
+                <IconCheck /> Uploaded
               </span>
             ) : null}
           </div>
@@ -212,10 +237,12 @@ export function ReportViewer({ previews }: ReportViewerProps) {
                   className={[
                     'calendar-day',
                     cell.hasData ? 'calendar-day-has-data' : '',
+                    cell.uploaded ? 'calendar-day-uploaded' : '',
                     cell.key === todayKey ? 'calendar-day-today' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
+                  title={cell.uploaded ? 'Uploaded' : cell.hasData ? 'Has a report - not uploaded yet' : undefined}
                   onClick={() => setViewingDate(cell.key)}
                 >
                   {cell.day}

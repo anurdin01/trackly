@@ -15,7 +15,13 @@ fn admin_public_key() -> &'static str {
     static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     KEY.get_or_init(|| {
         std::env::var("TRACKLY_ADMIN_PUBLIC_KEY").unwrap_or_else(|_| {
-            "age1q9d7s7j2f5mxn8f3v8v0g7d6xk2yq7m3m2xg3x03n7p9y6mmc9us2x4k7h".to_string()
+            // Fallback for local/dev use only - a real, valid age X25519
+            // recipient (the previous placeholder here was not valid
+            // Bech32 and made every export/upload fail to encrypt). Set
+            // TRACKLY_ADMIN_PUBLIC_KEY to override for a real deployment;
+            // the matching private key must be kept by whoever needs to
+            // decrypt exports later (see docs/security).
+            "age1rg4gp4ydg8rajnqv23qxstv0q28ywelf6h98ngdq948rxte5xa5ql9v3c5".to_string()
         })
     })
     .as_str()
@@ -78,6 +84,8 @@ pub fn show_or_create_timer_window(app: &AppHandle) -> Result<(), String> {
             .inner_size(340.0, 372.0)
             .resizable(false)
             .always_on_top(true)
+            .decorations(false)
+            .shadow(true)
             .build()
             .map_err(|error| format!("build timer window: {error}"))?
     };

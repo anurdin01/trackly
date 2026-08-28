@@ -18,6 +18,8 @@ export type SessionPreview = {
   status: string;
   manifestJson: string;
   screenshots: ScreenshotPreview[];
+  uploaded: boolean;
+  remotePath?: string;
 };
 
 export type ExportManifestSummary = {
@@ -174,5 +176,6 @@ export const createSessionPreview = (elapsedSeconds: number): SessionPreview => 
           'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="%230f172a"/><text x="20" y="80" fill="%23f8fafc" font-size="20">Preview</text><text x="20" y="112" fill="%2394a3b8" font-size="14">Developer-only session capture</text></svg>',
       },
     ],
+    uploaded: false,
   };
 };

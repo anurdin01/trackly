@@ -67,6 +67,37 @@ pub struct SessionPreviewRecord {
     pub status: String,
     pub manifest_json: String,
     pub screenshots: Vec<PreviewScreenshot>,
+    pub uploaded: bool,
+    pub remote_path: Option<String>,
+}
+
+/// Marks a session preview as uploaded, persisted to disk (unlike the
+/// in-memory `ExportRecord.status`, which resets to "local" on every app
+/// restart) so the Report Calendar can show "already uploaded" reliably.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct UploadMarker {
+    remote_path: String,
+    uploaded_at: String,
+}
+
+fn upload_marker_path(session_root: &Path) -> PathBuf {
+    session_root.join("uploaded.json")
+}
+
+fn write_upload_marker(session_root: &Path, remote_path: &str, now: i64) -> Result<(), String> {
+    let marker = UploadMarker {
+        remote_path: remote_path.to_string(),
+        uploaded_at: iso_from_ts(now),
+    };
+    let bytes = serde_json::to_vec_pretty(&marker)
+        .map_err(|error| format!("upload marker json: {error}"))?;
+    std::fs::write(upload_marker_path(session_root), bytes)
+        .map_err(|error| format!("failed to write upload marker: {error}"))
+}
+
+fn read_upload_marker(session_root: &Path) -> Option<UploadMarker> {
+    let bytes = std::fs::read(upload_marker_path(session_root)).ok()?;
+    serde_json::from_slice(&bytes).ok()
 }
 
 impl CommandState {
@@ -617,11 +648,14 @@ pub fn session_previews(workspace_root: &Path) -> Result<Vec<SessionPreviewRecor
                 }
             })
             .collect();
+        let upload_marker = read_upload_marker(&preview_dir);
         previews.push(SessionPreviewRecord {
             session_id: manifest.session_id.clone(),
             status: manifest.status.clone(),
             manifest_json,
             screenshots,
+            uploaded: upload_marker.is_some(),
+            remote_path: upload_marker.map(|marker| marker.remote_path),
         });
     }
     Ok(previews)
@@ -686,9 +720,15 @@ pub fn upload_latest(
         .map_err(|error| format!("manifest json: {error}"))?;
     let outcome = upload_export(config, Path::new(&record.export_path), &manifest)?;
     record.status = "uploaded".into();
-    record.remote_path = Some(outcome.remote_path);
+    record.remote_path = Some(outcome.remote_path.clone());
+    let session_id = record.session_id.clone();
     let result = record.clone();
     drop(guard);
+    write_upload_marker(
+        &session_dir(workspace_root, &session_id),
+        &outcome.remote_path,
+        now_ts(),
+    )?;
     persist_runtime_state(state, workspace_root)?;
     Ok(result)
 }
@@ -772,6 +812,44 @@ mod tests {
         assert!(!previews.is_empty());
         // Non-destructive: the session is still there, still paused, not consumed.
         assert_eq!(current_snapshot(&state).status, "paused");
+        std::env::remove_var("TRACKLY_CAPTURE_INTERVAL_MS");
+    }
+
+    #[test]
+    fn upload_latest_persists_an_upload_marker_that_survives_restart() {
+        let state = CommandState::new();
+        let (_private_key, public_key) = crate::crypto::generate_keypair().unwrap();
+        let root = std::env::temp_dir().join("trackly-command-state-upload-marker-test");
+        let _ = std::fs::remove_dir_all(&root);
+        std::env::set_var("TRACKLY_CAPTURE_INTERVAL_MS", "10");
+
+        let started = start_or_resume(&state, &root).unwrap();
+        assert_eq!(started.status, "recording");
+
+        let mut server = mockito::Server::new();
+        let mock = server
+            .mock("PUT", mockito::Matcher::Regex(r"^/trackly-bucket/.*".to_string()))
+            .with_status(200)
+            .create();
+        let config = S3UploadConfig {
+            endpoint: server.url(),
+            region: "sin1".into(),
+            bucket: "trackly-bucket".into(),
+            access_key: "test-access-key".into(),
+            secret_key: "test-secret-key".into(),
+        };
+
+        let record = upload_latest(&state, &root, &public_key, &config).unwrap();
+        assert_eq!(record.status, "uploaded");
+        mock.assert();
+
+        // A restart only ever calls session_previews(&root) fresh, with no
+        // in-memory CommandState to fall back on - the marker must be on disk.
+        let previews = session_previews(&root).unwrap();
+        assert_eq!(previews.len(), 1);
+        assert!(previews[0].uploaded);
+        assert_eq!(previews[0].remote_path.as_deref(), record.remote_path.as_deref());
+
         std::env::remove_var("TRACKLY_CAPTURE_INTERVAL_MS");
     }
 

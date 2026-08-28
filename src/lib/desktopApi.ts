@@ -32,6 +32,8 @@ type DesktopSessionPreviewRecord = {
     captured_at: string;
     data_url: string;
   }>;
+  uploaded: boolean;
+  remote_path: string | null;
 };
 
 declare global {
@@ -101,6 +103,8 @@ const toUiPreview = (record: DesktopSessionPreviewRecord): SessionPreview => ({
     capturedAt: screenshot.captured_at,
     dataUrl: screenshot.data_url,
   })),
+  uploaded: record.uploaded,
+  remotePath: record.remote_path ?? undefined,
 });
 
 export async function getRecorderSnapshot() {

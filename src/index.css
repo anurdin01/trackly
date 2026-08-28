@@ -267,6 +267,12 @@ pre {
   background: #e2e8f0;
   color: #0f172a;
 }
+.timer-action-stop {
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+  border: 1px solid rgba(220, 38, 38, 0.22);
+}
+.timer-action-stop:hover { background: rgba(220, 38, 38, 0.16); }
 .button-icon { display: inline-flex; align-items: center; justify-content: center; }
 .timer-upload-action {
   display: inline-flex;
@@ -295,6 +301,18 @@ pre {
   font-size: .68rem;
   font-weight: 600;
   color: #dc2626;
+  text-align: center;
+}
+.timer-upload-action-success {
+  background: linear-gradient(135deg, #dcfce7, #f0fdf4);
+  color: #166534;
+  border-color: rgba(22, 163, 74, 0.25);
+}
+.timer-upload-success {
+  margin: .3rem 0 0;
+  font-size: .68rem;
+  font-weight: 600;
+  color: #166534;
   text-align: center;
 }
 .report-panel-shell {
@@ -681,6 +699,18 @@ pre {
   border-color: var(--color-accent);
   background: rgba(5, 150, 105, 0.24);
 }
+.calendar-day-uploaded {
+  background: rgba(37, 99, 235, 0.14);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.calendar-day-uploaded::after {
+  background: var(--color-primary);
+}
+.calendar-day.calendar-day-uploaded:hover {
+  border-color: var(--color-primary);
+  background: rgba(37, 99, 235, 0.22);
+}
 .calendar-day-today {
   box-shadow: inset 0 0 0 2px var(--color-primary-dark);
 }
@@ -702,6 +732,22 @@ pre {
   padding: .2rem .55rem;
   border-radius: 999px;
   white-space: nowrap;
+}
+.calendar-uploaded-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .7rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  background: rgba(37, 99, 235, 0.1);
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.calendar-uploaded-badge svg {
+  width: .8rem;
+  height: .8rem;
 }
 .calendar-empty-hint {
   margin: -.2rem 0 0;

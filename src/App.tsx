@@ -20,6 +20,7 @@ import {
   pauseRecorder,
   playRecorder,
   refreshTodayPreview,
+  stopRecorder,
   uploadLatestExport,
 } from './lib/desktopApi';
 
@@ -49,6 +50,14 @@ function IconPause() {
   );
 }
 
+function IconStop() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
+
 function IconReport() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -67,6 +76,14 @@ function IconUpload() {
         d="M12 3l4.5 4.5-1.4 1.4-2.1-2.1V15h-2V6.8L8.9 8.9 7.5 7.5 12 3Zm-7 12h2v3h10v-3h2v5H5v-5Z"
         fill="currentColor"
       />
+    </svg>
+  );
+}
+
+function IconCheck() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -100,12 +117,14 @@ export function App({ mode = 'main' }: AppProps) {
   const [previews, setPreviews] = useState<SessionPreview[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSucceeded, setUploadSucceeded] = useState(false);
   const isTimerMode = viewMode === 'timer';
   const isReportMode = viewMode === 'report';
   const currentDateLabel = formatCurrentDate(new Date());
   // Upload is a manual action the user can trigger anytime, not gated on a
   // package being "ready" - it always packages current data on demand.
   const canUpload = !isUploading;
+  const canStop = status === 'Recording' || status === 'Paused';
   const workProgress = workdayProgressPercent(elapsedSeconds);
   const workProgressLabel = formatWorkdayProgressLabel(elapsedSeconds);
 
@@ -275,6 +294,14 @@ export function App({ mode = 'main' }: AppProps) {
     document.title = title;
   }, [elapsedSeconds, status]);
 
+  useEffect(() => {
+    if (!uploadSucceeded) {
+      return undefined;
+    }
+    const timeout = window.setTimeout(() => setUploadSucceeded(false), 4_000);
+    return () => window.clearTimeout(timeout);
+  }, [uploadSucceeded]);
+
   const handlePlay = async () => {
     await playRecorder();
     setIsPlaying(true);
@@ -287,16 +314,30 @@ export function App({ mode = 'main' }: AppProps) {
     setStatus('Paused');
   };
 
+  const handleStop = async () => {
+    await stopRecorder(elapsedSeconds);
+    setIsPlaying(false);
+    setStatus('Ready');
+    setElapsedSeconds(0);
+    try {
+      setPreviews(await getSessionPreviews());
+    } catch {
+      /* report calendar will pick this up next time it's opened */
+    }
+  };
+
   const handleUploadLatest = async () => {
     if (isUploading) {
       return;
     }
     setIsUploading(true);
     setUploadError(null);
+    setUploadSucceeded(false);
     try {
       await uploadLatestExport();
       const sessionPreviews = await getSessionPreviews();
       setPreviews(sessionPreviews);
+      setUploadSucceeded(true);
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -366,6 +407,17 @@ export function App({ mode = 'main' }: AppProps) {
                 <span>Play</span>
               </button>
             )}
+            {canStop ? (
+              <button
+                type="button"
+                className="timer-action timer-action-stop"
+                onClick={() => void handleStop()}
+                title="Stop tracking and finalize today's package"
+              >
+                <span className="button-icon" aria-hidden="true"><IconStop /></span>
+                <span>Stop</span>
+              </button>
+            ) : null}
             <button type="button" className="timer-action timer-action-secondary" onClick={() => void openReportPanel()}>
               <span className="button-icon" aria-hidden="true"><IconReport /></span>
               <span>Report</span>
@@ -373,17 +425,24 @@ export function App({ mode = 'main' }: AppProps) {
           </div>
           <button
             type="button"
-            className="timer-upload-action"
+            className={`timer-upload-action${uploadSucceeded ? ' timer-upload-action-success' : ''}`}
             onClick={() => void handleUploadLatest()}
             disabled={!canUpload}
             title="Upload the current package to S3"
           >
-            <span className="button-icon" aria-hidden="true"><IconUpload /></span>
-            <span>{isUploading ? 'Uploading...' : 'Upload Report'}</span>
+            <span className="button-icon" aria-hidden="true">
+              {uploadSucceeded ? <IconCheck /> : <IconUpload />}
+            </span>
+            <span>{isUploading ? 'Uploading...' : uploadSucceeded ? 'Uploaded' : 'Upload Report'}</span>
           </button>
           {uploadError ? (
             <p className="timer-upload-error" role="alert">
               {uploadError}
+            </p>
+          ) : null}
+          {uploadSucceeded ? (
+            <p className="timer-upload-success" role="status">
+              Uploaded successfully.
             </p>
           ) : null}
         </section>
